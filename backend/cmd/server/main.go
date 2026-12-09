@@ -15,6 +15,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
+		resp, err := http.Get("http://127.0.0.1:8080/api/health")
+		if err != nil { os.Exit(1) }
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK { os.Exit(1) }
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("load config", "error", err)
