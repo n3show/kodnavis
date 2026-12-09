@@ -1,1 +1,7 @@
-*.md
+.env
+.env.*
+!.env.example
+/backend/bin/
+/backend/internal/store/dbgen/
+/frontend/node_modules/
+/frontend/dist/

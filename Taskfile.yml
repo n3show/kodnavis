@@ -1,0 +1,25 @@
+version: '3'
+
+tasks:
+  backend:run:
+    dir: backend
+    cmds: [go run ./cmd/server]
+  backend:test:
+    dir: backend
+    cmds: [go test ./... -race]
+  backend:lint:
+    dir: backend
+    cmds: [golangci-lint run]
+  migrate:up:
+    dir: backend
+    cmds: [go run github.com/pressly/goose/v3/cmd/goose -dir migrations postgres "{{.DATABASE_URL}}" up]
+    vars:
+      DATABASE_URL: '{{.DATABASE_URL | default "postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable"}}'
+  migrate:down:
+    dir: backend
+    cmds: [go run github.com/pressly/goose/v3/cmd/goose -dir migrations postgres "{{.DATABASE_URL}}" down]
+    vars:
+      DATABASE_URL: '{{.DATABASE_URL | default "postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable"}}'
+  sqlc:
+    dir: backend
+    cmds: [go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.27.0 generate]
