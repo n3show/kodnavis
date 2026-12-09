@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func NewRouter(databaseURL string) http.Handler {
+func NewRouter(pool *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -18,16 +18,6 @@ func NewRouter(databaseURL string) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 
-		pool, err := pgxpool.New(ctx, databaseURL)
-		if err != nil {
-			writeJSON(
-				w, http.StatusServiceUnavailable,
-				map[string]any{
-					"error": map[string]string{"code": "not_ready", "message": "database unavailable"},
-				})
-			return
-		}
-		defer pool.Close()
 		if err := pool.Ping(ctx); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]string{"code": "not_ready", "message": "database unavailable"}})
 			return

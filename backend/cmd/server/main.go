@@ -4,22 +4,39 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kodnavis/kodnavis/internal/config"
 	apphttp "github.com/kodnavis/kodnavis/internal/http"
 )
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
-		resp, err := http.Get("http://127.0.0.1:8080/api/health")
-		if err != nil { os.Exit(1) }
+		addr := os.Getenv("BACKEND_ADDR")
+		if addr == "" {
+			addr = ":8080"
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			os.Exit(1)
+		}
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			host = "127.0.0.1"
+		}
+		resp, err := http.Get("http://" + net.JoinHostPort(host, port) + "/api/health")
+		if err != nil {
+			os.Exit(1)
+		}
 		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK { os.Exit(1) }
+		if resp.StatusCode != http.StatusOK {
+			os.Exit(1)
+		}
 		return
 	}
 	cfg, err := config.Load()
@@ -29,10 +46,16 @@ func main() {
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("create database pool", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
 
 	server := &http.Server{
 		Addr:         cfg.Addr,
-		Handler:      apphttp.NewRouter(cfg.DatabaseURL),
+		Handler:      apphttp.NewRouter(pool),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,

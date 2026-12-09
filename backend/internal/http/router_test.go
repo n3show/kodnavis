@@ -1,7 +1,9 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,7 +12,7 @@ import (
 
 func TestHealthHandler(t *testing.T) {
 	r := httptest.NewRecorder()
-	NewRouter("postgres://invalid").ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	NewRouter(nil).ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/health", nil))
 	if r.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", r.Code, http.StatusOK)
 	}
@@ -26,7 +28,12 @@ func TestHealthHandler(t *testing.T) {
 func TestReadyHandler(t *testing.T) {
 	t.Run("unreachable database", func(t *testing.T) {
 		r := httptest.NewRecorder()
-		NewRouter("postgres://nobody:bad@127.0.0.1:1/unreachable?sslmode=disable").ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/ready", nil))
+		pool, err := pgxpool.New(context.Background(), "postgres://nobody:bad@127.0.0.1:1/unreachable?sslmode=disable")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		NewRouter(pool).ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/ready", nil))
 		if r.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status = %d, want %d", r.Code, http.StatusServiceUnavailable)
 		}
@@ -39,16 +46,17 @@ func TestReadyHandler(t *testing.T) {
 		}
 	})
 	t.Run("reachable database", func(t *testing.T) {
-		dbURL := testingDatabaseURL(t)
+		pool := testingDatabasePool(t)
+		defer pool.Close()
 		r := httptest.NewRecorder()
-		NewRouter(dbURL).ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/ready", nil))
+		NewRouter(pool).ServeHTTP(r, httptest.NewRequest(http.MethodGet, "/api/ready", nil))
 		if r.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", r.Code, http.StatusOK)
 		}
 	})
 }
 
-func testingDatabaseURL(t *testing.T) string {
+func testingDatabasePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := ""
 	if v := os.Getenv("TEST_DATABASE_URL"); v != "" {
@@ -57,5 +65,9 @@ func testingDatabaseURL(t *testing.T) string {
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set; requires real PostgreSQL")
 	}
-	return url
+	pool, err := pgxpool.New(context.Background(), url)
+	if err != nil {
+		t.Fatalf("create test database pool: %v", err)
+	}
+	return pool
 }
