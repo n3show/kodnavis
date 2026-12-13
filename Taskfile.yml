@@ -7,6 +7,11 @@ tasks:
   backend:test:
     dir: backend
     cmds: [go test ./... -race]
+  backend:integration:
+    dir: backend
+    env:
+      TEST_DATABASE_URL: '{{.TEST_DATABASE_URL | default "postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable"}}'
+    cmds: [go test ./internal/http -run 'TestReadyHandler/reachable_database|TestPostgresIntegration' -count=1]
   backend:lint:
     dir: backend
     cmds: [go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2 run]

@@ -52,6 +52,12 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelStartup()
+	if err := pool.Ping(startupCtx); err != nil {
+		logger.Error("connect to database", "error", err)
+		os.Exit(1)
+	}
 
 	server := &http.Server{
 		Addr:         cfg.Addr,
