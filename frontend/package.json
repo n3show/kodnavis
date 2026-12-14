@@ -3,11 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": "22.12.0", "npm": "10.9.0" },
+  "engines": {
+    "node": "22.12.0",
+    "npm": "10.9.0"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "lint": "eslint .",
+    "lint": "eslint . && prettier --check . ../README.md ../AGENTS.md ../SPEC.md ../Taskfile.yml ../docker-compose.yml ../api/openapi.yaml ../.github/workflows/ci.yml",
     "typecheck": "tsc --noEmit --pretty",
     "test": "vitest run",
     "api:gen": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts",
@@ -37,6 +40,7 @@
     "jsdom": "25.0.1",
     "openapi-typescript": "7.6.1",
     "postcss": "8.4.49",
+    "prettier": "3.4.2",
     "tailwindcss": "3.4.17",
     "typescript": "5.7.2",
     "typescript-eslint": "8.19.1",

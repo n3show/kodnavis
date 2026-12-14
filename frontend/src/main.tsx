@@ -4,5 +4,7 @@ import { StatusPage } from '@/features/status/status-page';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode><StatusPage /></React.StrictMode>,
+  <React.StrictMode>
+    <StatusPage />
+  </React.StrictMode>,
 );

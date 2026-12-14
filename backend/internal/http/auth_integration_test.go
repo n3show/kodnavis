@@ -47,7 +47,11 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 		"email":    email,
 		"password": "correct horse battery staple",
 	})
-	loginRequest, _ := http.NewRequest(http.MethodPost, server.URL+"/api/auth/login", bytes.NewReader(loginBody))
+	loginRequest, _ := http.NewRequest(
+		http.MethodPost,
+		server.URL+"/api/auth/login",
+		bytes.NewReader(loginBody),
+	)
 	loginRequest.Header.Set("Origin", origin)
 	loginResponse, err := http.DefaultClient.Do(loginRequest)
 	if err != nil {

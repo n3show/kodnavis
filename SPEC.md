@@ -3,29 +3,32 @@
 Source of truth for what we are building. If code and this document disagree, raise it; do not silently pick one.
 
 ## 1. Goal
+
 A web platform where people learn programming through structured courses made of text lessons, video, and quizzes, with progress tracking. Content is managed by admins through a built-in admin panel.
 
 Roles:
+
 - **Visitor:** browses published courses and free previews.
 - **Student:** registered user; takes courses, submits quizzes, tracks progress.
 - **Admin:** manages all content and users via `/admin`.
 
 ## 2. Tech stack (fixed; changing it requires an explicit decision)
 
-| Area | Choice |
-|---|---|
-| Backend | Go (latest stable), `chi` router, `pgx/v5`, `sqlc` for typed queries, `goose` for migrations, `log/slog` for logging |
-| Database | PostgreSQL 16 |
-| Frontend | React 18+, TypeScript (strict), Vite, Tailwind CSS, **shadcn/ui**, React Router, TanStack Query, react-hook-form + zod |
-| API contract | OpenAPI 3 spec at `api/openapi.yaml`; frontend types generated from it (`openapi-typescript`) |
-| Auth | Email + password (argon2id), server-side sessions stored in Postgres, HTTP-only `Secure` `SameSite=Lax` cookie, CSRF protection for state-changing requests |
-| Video | See section 5 |
+| Area           | Choice                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend        | Go (latest stable), `chi` router, `pgx/v5`, `sqlc` for typed queries, `goose` for migrations, `log/slog` for logging                                                                                         |
+| Database       | PostgreSQL 16                                                                                                                                                                                                |
+| Frontend       | React 18+, TypeScript (strict), Vite, Tailwind CSS, **shadcn/ui**, React Router, TanStack Query, react-hook-form + zod                                                                                       |
+| API contract   | OpenAPI 3 spec at `api/openapi.yaml`; frontend types generated from it (`openapi-typescript`)                                                                                                                |
+| Auth           | Email + password (argon2id), server-side sessions stored in Postgres, HTTP-only `Secure` `SameSite=Lax` cookie, CSRF protection for state-changing requests                                                  |
+| Video          | See section 5                                                                                                                                                                                                |
 | Object storage | Not needed until Video phase 2. Will use the S3 API with presigned URLs; the provider is chosen at that point. **MinIO is not an option** (its community images were withdrawn and the edition is archived). |
-| Infra | Docker + Docker Compose for local dev and production images |
-| CI | GitHub Actions |
-| Dev OS | Windows (Docker Desktop with WSL2). Tooling must work from PowerShell. |
+| Infra          | Docker + Docker Compose for local dev and production images                                                                                                                                                  |
+| CI             | GitHub Actions                                                                                                                                                                                               |
+| Dev OS         | Windows (Docker Desktop with WSL2). Tooling must work from PowerShell.                                                                                                                                       |
 
 ## 3. Architecture
+
 Monorepo, modular monolith. One Go service, one React SPA, one Postgres.
 
 ```
@@ -54,6 +57,7 @@ Layering: `handler -> service -> store`. Handlers parse and validate input and m
 ## 4. Features
 
 ### 4.1 Public / student
+
 - Course catalog with search and filtering by level and topic.
 - Course page: description, lesson outline, progress.
 - Lesson page: Markdown content (syntax-highlighted code blocks), optional video, optional quiz, previous/next navigation.
@@ -62,6 +66,7 @@ Layering: `handler -> service -> store`. Handlers parse and validate input and m
 - Accounts: sign up, log in, log out, password change, email verification and password reset (design now, implement in a later milestone).
 
 ### 4.2 Admin panel (`/admin`, role-gated on both frontend and backend)
+
 - CRUD for courses, modules/sections, lessons, quiz questions.
 - Draft / published status; reorder lessons and sections (drag and drop).
 - Markdown editor with live preview.
@@ -71,6 +76,7 @@ Layering: `handler -> service -> store`. Handlers parse and validate input and m
 - Audit log of admin write actions.
 
 ## 5. Video
+
 Phased, to avoid building a video pipeline too early.
 
 - **Phase 1 (MVP):** a lesson stores a video reference: `provider` (`youtube` | `vimeo` | `url`) and `video_ref`. The frontend renders the right embed or `<video>` player. Admin enters the link in the lesson form.
@@ -80,6 +86,7 @@ Phased, to avoid building a video pipeline too early.
 Do not build phases 2 and 3 until asked.
 
 ## 6. Data model (initial; evolve via migrations)
+
 - `users` (id uuid, email unique, password_hash, role, is_active, created_at)
 - `sessions` (id, user_id, expires_at, created_at, ip, user_agent)
 - `courses` (id, slug unique, title, description, level, status, cover_image_key, created_at, updated_at)
@@ -94,6 +101,7 @@ Do not build phases 2 and 3 until asked.
 Conventions: UUID primary keys, `timestamptz` everywhere, foreign keys with explicit `ON DELETE` behavior, indexes for every foreign key and common filter, reversible migrations.
 
 ## 7. Non-functional requirements
+
 - **Security (OWASP aware):** parameterized queries only; argon2id; login and signup rate limiting; secure cookie flags; CSRF protection; strict input validation; authorization checks in services, not only in middleware; sanitize rendered Markdown; security headers; no secrets in the repo.
 - **Config:** 12-factor, environment variables only; app fails fast on invalid config. Provide `.env.example`.
 - **Observability:** structured JSON logs with request ID; `/api/health` (liveness) and `/api/ready` (checks DB).
@@ -104,6 +112,7 @@ Conventions: UUID primary keys, `timestamptz` everywhere, foreign keys with expl
 - **Docker:** multi-stage builds, small final images, non-root user, healthchecks, pinned base image versions.
 
 ## 8. Milestones (build in order, one at a time)
+
 0. **Foundation:** repo layout, `docker-compose` (postgres, backend, frontend), Taskfile, goose + sqlc wired, config, logging, health/ready endpoints, OpenAPI skeleton with generated frontend types, Vite + Tailwind + shadcn/ui, CI (lint, test, build), `.gitattributes`, `.env.example`, README with setup steps for Windows.
 1. **Auth and roles:** signup/login/logout, sessions, CSRF, RBAC middleware, rate limiting, seed first admin via env/CLI command.
 2. **Content model + admin CRUD:** courses, sections, lessons (Markdown), publish status, reorder, audit log.
@@ -114,6 +123,7 @@ Conventions: UUID primary keys, `timestamptz` everywhere, foreign keys with expl
 7. **Hardening and polish:** email verification, password reset, dark mode, error and loading states, a11y pass, e2e tests, production compose file and deployment docs.
 
 ## 9. Definition of done (every task)
+
 - Builds, lints, and all tests pass locally and in CI.
 - New behavior has tests; bug fixes have a regression test.
 - OpenAPI spec updated if the API changed; generated types regenerated.

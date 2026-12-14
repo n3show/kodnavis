@@ -58,7 +58,10 @@ func TestOriginMiddlewareRejectsMissingOrMismatchedOrigin(t *testing.T) {
 func TestReadyHandler(t *testing.T) {
 	t.Run("unreachable database", func(t *testing.T) {
 		r := httptest.NewRecorder()
-		pool, err := pgxpool.New(context.Background(), "postgres://nobody:bad@127.0.0.1:1/unreachable?sslmode=disable")
+		pool, err := pgxpool.New(
+			context.Background(),
+			"postgres://nobody:bad@127.0.0.1:1/unreachable?sslmode=disable",
+		)
 		if err != nil {
 			t.Fatal(err)
 		}

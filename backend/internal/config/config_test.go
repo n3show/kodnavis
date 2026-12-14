@@ -17,7 +17,9 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
-		if cfg.DatabaseURL == "" || cfg.Addr != ":9090" || cfg.ReadTimeout.String() != "2s" || cfg.WriteTimeout.String() != "3s" || cfg.IdleTimeout.String() != "4s" {
+		if cfg.DatabaseURL == "" || cfg.Addr != ":9090" ||
+			cfg.ReadTimeout.String() != "2s" || cfg.WriteTimeout.String() != "3s" ||
+			cfg.IdleTimeout.String() != "4s" {
 			t.Fatalf("unexpected config: %+v", cfg)
 		}
 	})

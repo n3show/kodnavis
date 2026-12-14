@@ -2,8 +2,11 @@ import { readFile, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 
 const generatedPath = 'src/lib/api/schema.check.d.ts';
-const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-const result = spawnSync(command, ['openapi-typescript', '../api/openapi.yaml', '-o', generatedPath], { stdio: 'inherit' });
+const result = spawnSync(
+  process.execPath,
+  ['node_modules/openapi-typescript/bin/cli.js', '../api/openapi.yaml', '-o', generatedPath],
+  { stdio: 'inherit' },
+);
 if (result.status !== 0) process.exit(result.status ?? 1);
 try {
   const [committed, generated] = await Promise.all([
