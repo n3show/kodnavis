@@ -17,12 +17,19 @@
     "api:check": "node scripts/check-api-types.mjs"
   },
   "dependencies": {
+    "@hookform/resolvers": "^3.10.0",
+    "@radix-ui/react-label": "^2.1.20",
+    "@tanstack/react-query": "^5.108.7",
     "@vitejs/plugin-react": "4.3.4",
+    "class-variance-authority": "^0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "0.468.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "tailwind-merge": "2.6.0"
+    "react-hook-form": "^7.93.0",
+    "react-router-dom": "^6.30.6",
+    "tailwind-merge": "2.6.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "6.6.3",
