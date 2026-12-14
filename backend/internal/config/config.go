@@ -2,13 +2,16 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"strconv"
 	"time"
 )
 
 type Config struct {
-	Addr, DatabaseURL                      string
-	ReadTimeout, WriteTimeout, IdleTimeout time.Duration
+	Addr, DatabaseURL, AppOrigin, CSRFSecret string
+	CookieSecure                             bool
+	ReadTimeout, WriteTimeout, IdleTimeout   time.Duration
 }
 
 func Load() (Config, error) {
@@ -30,12 +33,36 @@ func Load() (Config, error) {
 		ReadTimeout:  readTimeout,
 		WriteTimeout: writeTimeout,
 		IdleTimeout:  idleTimeout,
+		AppOrigin:    os.Getenv("APP_ORIGIN"),
+		CSRFSecret:   os.Getenv("CSRF_SECRET"),
+	}
+	c.CookieSecure, err = strconv.ParseBool(value("COOKIE_SECURE", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false: %w", err)
 	}
 
 	if c.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
 	}
+	if err := validateOrigin(c.AppOrigin); err != nil {
+		return Config{}, err
+	}
+	if len(c.CSRFSecret) < 32 {
+		return Config{}, fmt.Errorf("CSRF_SECRET must be at least 32 bytes")
+	}
 	return c, nil
+}
+
+func validateOrigin(origin string) error {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Path != "" ||
+		parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
+		return fmt.Errorf("APP_ORIGIN must be an absolute origin without path, query, or fragment")
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return fmt.Errorf("APP_ORIGIN scheme must be http or https")
+	}
+	return nil
 }
 
 func duration(key string, fallback time.Duration) (time.Duration, error) {
