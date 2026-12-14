@@ -8,10 +8,11 @@ Programming education platform. This repository is being built milestone by mile
 2. Copy `.env.example` to `.env` and update credentials for your machine. Task loads this file
    automatically; its `DATABASE_URL` uses `localhost` for commands and services run on the host.
 3. Install locked frontend dependencies from PowerShell: `cd frontend; npm.cmd ci; cd ..`.
-4. Start all services with `docker compose up --build`, or start PostgreSQL with
-   `docker compose up -d postgres`, then run `task backend:run` and `task frontend:dev` in separate
-   terminals. Compose sets the backend container's `DATABASE_URL` to the `postgres` service
-   hostname; host-run tasks use `localhost` from `.env`.
+4. Choose one backend mode. For the full Docker stack, run `docker compose up --build`; do not also
+   run `task backend:run`, because both backends bind port 8080. For host development, start only
+   PostgreSQL with `docker compose up -d postgres`, then run `task backend:run` and
+   `task frontend:dev` in separate terminals. Compose sets the backend container's `DATABASE_URL`
+   to the `postgres` service hostname; host-run tasks use `localhost` from `.env`.
 5. Open the frontend at `http://localhost:5173`. The Vite dev server proxies `/api` to the backend at `http://localhost:8080`.
 6. Check liveness at `http://localhost:8080/api/health`; readiness at `http://localhost:8080/api/ready` checks PostgreSQL.
 
