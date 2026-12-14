@@ -17,4 +17,12 @@ describe('StatusPage', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/health', expect.any(Object));
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/ready', expect.any(Object));
   });
+
+  it('shows an error state when an API check fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('request timed out')));
+
+    render(<StatusPage />);
+
+    expect(await screen.findAllByText('Unavailable — request failed or timed out')).toHaveLength(2);
+  });
 });

@@ -59,5 +59,9 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - run: npm run api:gen
+        working-directory: frontend
+      - run: git diff --exit-code -- src/lib/api/schema.d.ts
+        working-directory: frontend
       - run: npm run api:check
         working-directory: frontend

@@ -33,7 +33,11 @@ export function StatusPage() {
 }
 
 function StatusCard({ label, state }: { label: string; state: CheckState }) {
-  const text = state === 'checking' ? 'Checking' : state === 'ok' ? 'Available' : 'Unavailable';
+  const text = state === 'checking'
+    ? 'Checking…'
+    : state === 'ok'
+      ? 'Available'
+      : 'Unavailable — request failed or timed out';
   return <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <h2 className="font-semibold text-slate-900">{label}</h2>
     <p role="status" className={`mt-2 text-sm ${state === 'failed' ? 'text-red-700' : 'text-slate-600'}`}>{text}</p>
