@@ -39,5 +39,10 @@ WHERE s.token_hash = sqlc.arg(token_hash)
 -- name: DeleteSessionByHash :exec
 DELETE FROM sessions WHERE token_hash = sqlc.arg(token_hash);
 
+-- name: DeleteSessionByHashForUser :exec
+DELETE FROM sessions
+WHERE token_hash = sqlc.arg(token_hash)
+  AND user_id = sqlc.arg(user_id);
+
 -- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = sqlc.arg(user_id);

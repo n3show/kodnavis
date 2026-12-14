@@ -126,6 +126,33 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 			http.StatusUnauthorized,
 		)
 	}
+	otherEmail := "auth-test-other-" + time.Now().Format("20060102150405.000000000") + "@example.com"
+	if _, err := service.SeedAdmin(ctx, otherEmail, "correct horse battery staple"); err != nil {
+		t.Fatalf("seed second test user: %v", err)
+	}
+	otherLoginBody, _ := json.Marshal(map[string]string{
+		"email":    otherEmail,
+		"password": "correct horse battery staple",
+	})
+	crossAccountRequest, _ := http.NewRequest(
+		http.MethodPost,
+		server.URL+"/api/auth/login",
+		bytes.NewReader(otherLoginBody),
+	)
+	crossAccountRequest.Header.Set("Origin", origin)
+	crossAccountRequest.AddCookie(cookies[0])
+	crossAccountResponse, err := http.DefaultClient.Do(crossAccountRequest)
+	if err != nil {
+		t.Fatalf("cross-account login request: %v", err)
+	}
+	crossAccountResponse.Body.Close()
+	if crossAccountResponse.StatusCode != http.StatusOK {
+		t.Fatalf(
+			"cross-account login status = %d, want %d",
+			crossAccountResponse.StatusCode,
+			http.StatusOK,
+		)
+	}
 
 	meRequest, _ := http.NewRequest(http.MethodGet, server.URL+"/api/auth/me", nil)
 	meRequest.AddCookie(cookies[0])
@@ -135,7 +162,11 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 	}
 	meResponse.Body.Close()
 	if meResponse.StatusCode != http.StatusOK {
-		t.Fatalf("me status = %d, want %d", meResponse.StatusCode, http.StatusOK)
+		t.Fatalf(
+			"account A session after B login status = %d, want %d",
+			meResponse.StatusCode,
+			http.StatusOK,
+		)
 	}
 
 	logoutRequest, _ := http.NewRequest(http.MethodPost, server.URL+"/api/auth/logout", nil)

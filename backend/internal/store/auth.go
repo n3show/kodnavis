@@ -120,7 +120,13 @@ func (r *AuthRepository) RotateSession(
 			return "", fmt.Errorf("revoke user sessions: %w", err)
 		}
 	} else if len(replacingTokenHash) > 0 {
-		if err := queries.DeleteSessionByHash(ctx, replacingTokenHash); err != nil {
+		if err := queries.DeleteSessionByHashForUser(
+			ctx,
+			dbgen.DeleteSessionByHashForUserParams{
+				TokenHash: replacingTokenHash,
+				UserID:    pgUUID(userID),
+			},
+		); err != nil {
 			return "", fmt.Errorf("revoke replaced session: %w", err)
 		}
 	}

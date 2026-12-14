@@ -97,6 +97,22 @@ func (q *Queries) DeleteSessionByHash(ctx context.Context, tokenHash []byte) err
 	return err
 }
 
+const deleteSessionByHashForUser = `-- name: DeleteSessionByHashForUser :exec
+DELETE FROM sessions
+WHERE token_hash = $1
+  AND user_id = $2
+`
+
+type DeleteSessionByHashForUserParams struct {
+	TokenHash []byte
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) DeleteSessionByHashForUser(ctx context.Context, arg DeleteSessionByHashForUserParams) error {
+	_, err := q.db.Exec(ctx, deleteSessionByHashForUser, arg.TokenHash, arg.UserID)
+	return err
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = $1
 `
