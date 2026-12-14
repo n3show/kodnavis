@@ -1,0 +1,15 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - lll
+  settings:
+    lll:
+      line-length: 100
+
+issues:
+  exclude-rules:
+    - path: internal/store/dbgen/
+      linters:
+        - lll

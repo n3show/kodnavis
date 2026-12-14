@@ -1,9 +1,12 @@
-version: '3'
+version: "3"
 
 tasks:
   backend:run:
     dir: backend
     cmds: [go run ./cmd/server]
+  auth:seed-admin:
+    dir: backend
+    cmds: [go run ./cmd/server seed-admin]
   backend:test:
     dir: backend
     cmds: [go test ./... -race]
@@ -11,10 +14,12 @@ tasks:
     dir: backend
     env:
       TEST_DATABASE_URL: '{{.TEST_DATABASE_URL | default "postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable"}}'
-    cmds: [go test ./internal/http -run 'TestReadyHandler/reachable_database|TestPostgresIntegration' -count=1]
+    cmds:
+      - go test ./internal/http -run 'TestReadyHandler/reachable_database|TestPostgresIntegration|TestAuthLoginMeLogoutAgainstPostgres' -count=1
   backend:lint:
     dir: backend
-    cmds: [go run github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2 run]
+    cmds:
+      - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run
   migrate:up:
     dir: backend
     cmds:

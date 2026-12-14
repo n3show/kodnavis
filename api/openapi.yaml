@@ -11,29 +11,29 @@ paths:
       operationId: getHealth
       summary: Check service liveness
       responses:
-        '200':
+        "200":
           description: Service is alive
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                $ref: "#/components/schemas/HealthResponse"
   /ready:
     get:
       operationId: getReadiness
       summary: Check service and database readiness
       responses:
-        '200':
+        "200":
           description: Service is ready
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ReadyResponse'
-        '503':
+                $ref: "#/components/schemas/ReadyResponse"
+        "503":
           description: Database is unavailable
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthResponse:

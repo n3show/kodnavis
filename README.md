@@ -14,3 +14,9 @@ Programming education platform. This repository is being built milestone by mile
 Run migrations with `task migrate:up` and generate database code with `task sqlc`. Generate frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed types match the contract.
 
 Run the real-PostgreSQL handler and store integration checks with `task backend:integration` after starting PostgreSQL. The task supplies the local default `TEST_DATABASE_URL`; set that variable to use another database. CI runs backend race tests and vet, plus frontend lint, typecheck, tests, build, and generated API type consistency checks on pushes to `main`/`master` and pull requests.
+
+After applying migrations, set `ADMIN_EMAIL` and optionally `ADMIN_PASSWORD`, then run
+`task auth:seed-admin` from PowerShell. If `ADMIN_PASSWORD` is unset, the command reads it from
+the terminal without echo. For non-interactive use, redirect stdin from a protected file instead
+of putting the password in the command line. Set `CSRF_SECRET` to a random secret of at least 32
+bytes and set `COOKIE_SECURE=true` outside local HTTP development.
