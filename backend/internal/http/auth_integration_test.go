@@ -44,7 +44,7 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed test user: %v", err)
 	}
-	server := httptest.NewServer(NewAuthRouter(pool, service, origin, false))
+	server := httptest.NewServer(NewAuthRouter(pool, service, origin, false, NewRateLimiter(nil)))
 	defer server.Close()
 
 	loginBody, _ := json.Marshal(map[string]string{
@@ -204,5 +204,87 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 	finalResponse.Body.Close()
 	if finalResponse.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("post-logout status = %d, want %d", finalResponse.StatusCode, http.StatusUnauthorized)
+	}
+}
+
+func TestSignupConcurrentDuplicateAgainstPostgres(t *testing.T) {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("TEST_DATABASE_URL not set; requires real PostgreSQL and migrations")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("create database pool: %v", err)
+	}
+	defer pool.Close()
+	const origin = "http://localhost:5173"
+	service, err := auth.NewService(
+		store.NewAuthRepository(pool),
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(NewAuthRouter(pool, service, origin, false, NewRateLimiter(nil)))
+	defer server.Close()
+	email := "signup-race-" + time.Now().Format("20060102150405.000000000") + "@example.com"
+	body, err := json.Marshal(map[string]string{
+		"email":    email,
+		"password": "correct horse battery staple",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type signupResult struct {
+		status    int
+		setCookie bool
+		err       error
+	}
+	results := make(chan signupResult, 2)
+	for range 2 {
+		go func() {
+			request, err := http.NewRequestWithContext(
+				ctx,
+				http.MethodPost,
+				server.URL+"/api/auth/signup",
+				bytes.NewReader(body),
+			)
+			if err != nil {
+				results <- signupResult{err: err}
+				return
+			}
+			request.Header.Set("Origin", origin)
+			request.Header.Set("Content-Type", "application/json")
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				results <- signupResult{err: err}
+				return
+			}
+			response.Body.Close()
+			results <- signupResult{
+				status:    response.StatusCode,
+				setCookie: response.Header.Get("Set-Cookie") != "",
+			}
+		}()
+	}
+	got := make([]signupResult, 0, 2)
+	for range 2 {
+		result := <-results
+		if result.err != nil {
+			t.Fatalf("signup request failed: %v", result.err)
+		}
+		got = append(got, result)
+	}
+	if (got[0].status != http.StatusCreated || got[1].status != http.StatusConflict) &&
+		(got[1].status != http.StatusCreated || got[0].status != http.StatusConflict) {
+		t.Fatalf("concurrent signup statuses = %v, want one 201 and one 409", got)
+	}
+	for _, result := range got {
+		if result.status == http.StatusCreated && result.setCookie {
+			t.Fatal("signup created a session cookie; signup must not log the user in")
+		}
 	}
 }

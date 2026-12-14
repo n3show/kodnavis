@@ -12,6 +12,7 @@ type Config struct {
 	Addr, DatabaseURL, AppOrigin, CSRFSecret string
 	CookieSecure                             bool
 	ReadTimeout, WriteTimeout, IdleTimeout   time.Duration
+	SessionCleanupInterval                   time.Duration
 }
 
 func Load() (Config, error) {
@@ -27,14 +28,19 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	sessionCleanupInterval, err := duration("SESSION_CLEANUP_INTERVAL", time.Hour)
+	if err != nil {
+		return Config{}, err
+	}
 	c := Config{
-		Addr:         value("BACKEND_ADDR", ":8080"),
-		DatabaseURL:  os.Getenv("DATABASE_URL"),
-		ReadTimeout:  readTimeout,
-		WriteTimeout: writeTimeout,
-		IdleTimeout:  idleTimeout,
-		AppOrigin:    os.Getenv("APP_ORIGIN"),
-		CSRFSecret:   os.Getenv("CSRF_SECRET"),
+		Addr:                   value("BACKEND_ADDR", ":8080"),
+		DatabaseURL:            os.Getenv("DATABASE_URL"),
+		ReadTimeout:            readTimeout,
+		WriteTimeout:           writeTimeout,
+		IdleTimeout:            idleTimeout,
+		SessionCleanupInterval: sessionCleanupInterval,
+		AppOrigin:              os.Getenv("APP_ORIGIN"),
+		CSRFSecret:             os.Getenv("CSRF_SECRET"),
 	}
 	c.CookieSecure, err = strconv.ParseBool(value("COOKIE_SECURE", "false"))
 	if err != nil {

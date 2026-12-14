@@ -155,7 +155,7 @@ func TestLoginRejectsInvalidInputBeforeHashing(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(test.body))
 			req.Header.Set("Origin", "http://localhost:5173")
 			response := httptest.NewRecorder()
-			handleLogin(response, req, service, false)
+			handleLogin(response, req, service, false, NewRateLimiter(nil))
 			if response.Code != test.status {
 				t.Fatalf("status = %d, want %d", response.Code, test.status)
 			}
@@ -163,6 +163,39 @@ func TestLoginRejectsInvalidInputBeforeHashing(t *testing.T) {
 	}
 	if repository.findCalls != 0 {
 		t.Fatalf("invalid requests reached password verification %d times", repository.findCalls)
+	}
+}
+
+func TestSignupRateLimitResponseIncludesRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	limiter := NewRateLimiter(func() time.Time { return now })
+	for attempt := 0; attempt < signupLimit; attempt++ {
+		if decision := limiter.AllowSignup("203.0.113.8"); !decision.Allowed {
+			t.Fatalf("setup signup attempt %d was limited", attempt)
+		}
+	}
+	service, err := auth.NewService(
+		&loginValidationRepository{},
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/api/auth/signup",
+		strings.NewReader(`{"email":"student@example.com","password":"correct horse"}`),
+	)
+	request.RemoteAddr = "203.0.113.8:1234"
+	response := httptest.NewRecorder()
+	handleSignup(response, request, service, limiter)
+	if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") != "3600" {
+		t.Fatalf(
+			"signup limit response = %d, Retry-After %q",
+			response.Code,
+			response.Header().Get("Retry-After"),
+		)
 	}
 }
 

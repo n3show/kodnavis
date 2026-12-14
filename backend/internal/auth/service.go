@@ -32,6 +32,7 @@ var (
 	ErrHashCapacity       = errors.New("password hashing capacity reached")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrUnauthorized       = errors.New("unauthorized")
+	ErrEmailAlreadyExists = errors.New("email already exists")
 )
 
 type Repository interface {
@@ -283,6 +284,29 @@ func (s *Service) CSRF(sessionID string) string {
 
 func (s *Service) VerifyCSRF(sessionID, token string) bool {
 	return hmac.Equal([]byte(s.CSRF(sessionID)), []byte(token))
+}
+
+func (s *Service) Signup(ctx context.Context, email, password string) (User, error) {
+	release, err := s.acquireHash(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	defer release()
+
+	hash, err := hashPassword(password)
+	if err != nil {
+		return User{}, fmt.Errorf("hash signup password: %w", err)
+	}
+	created, err := s.repo.CreateUser(ctx, NormalizeEmail(email), hash, "student")
+	if errors.Is(err, store.ErrEmailAlreadyExists) {
+		s.logger.WarnContext(ctx, "auth.signup.failure", "reason", "email_exists")
+		return User{}, ErrEmailAlreadyExists
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("create account: %w", err)
+	}
+	s.logger.InfoContext(ctx, "auth.signup.success", "user_id", created.ID)
+	return User{ID: created.ID, Email: created.Email, Role: created.Role}, nil
 }
 
 func (s *Service) SeedAdmin(ctx context.Context, email, password string) (User, error) {

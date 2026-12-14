@@ -13,6 +13,7 @@ func TestLoad(t *testing.T) {
 		t.Setenv("BACKEND_READ_TIMEOUT", "2s")
 		t.Setenv("BACKEND_WRITE_TIMEOUT", "3s")
 		t.Setenv("BACKEND_IDLE_TIMEOUT", "4s")
+		t.Setenv("SESSION_CLEANUP_INTERVAL", "5m")
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
@@ -21,6 +22,9 @@ func TestLoad(t *testing.T) {
 			cfg.ReadTimeout.String() != "2s" || cfg.WriteTimeout.String() != "3s" ||
 			cfg.IdleTimeout.String() != "4s" {
 			t.Fatalf("unexpected config: %+v", cfg)
+		}
+		if cfg.SessionCleanupInterval.String() != "5m0s" {
+			t.Fatalf("cleanup interval = %s, want 5m0s", cfg.SessionCleanupInterval)
 		}
 	})
 	t.Run("invalid timeout", func(t *testing.T) {
@@ -57,6 +61,13 @@ func TestLoad(t *testing.T) {
 		t.Setenv("CSRF_SECRET", "short")
 		if _, err := Load(); err == nil {
 			t.Fatal("Load() error = nil, want secret validation error")
+		}
+	})
+	t.Run("invalid cleanup interval", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/app?sslmode=disable")
+		t.Setenv("SESSION_CLEANUP_INTERVAL", "0s")
+		if _, err := Load(); err == nil {
+			t.Fatal("Load() error = nil, want cleanup interval validation error")
 		}
 	})
 }

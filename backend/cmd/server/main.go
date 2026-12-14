@@ -79,6 +79,7 @@ func main() {
 			newAuthService(pool, logger, cfg.CSRFSecret),
 			cfg.AppOrigin,
 			cfg.CookieSecure,
+			apphttp.NewRateLimiter(nil),
 		),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
@@ -87,6 +88,12 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	startSessionCleanup(
+		ctx,
+		cfg.SessionCleanupInterval,
+		store.NewAuthRepository(pool),
+		logger,
+	)
 
 	go func() {
 		<-ctx.Done()

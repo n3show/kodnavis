@@ -11,7 +11,7 @@ Programming education platform. This repository is being built milestone by mile
 5. Open the frontend at `http://localhost:5173`. The Vite dev server proxies `/api` to the backend at `http://localhost:8080`.
 6. Check liveness at `http://localhost:8080/api/health`; readiness at `http://localhost:8080/api/ready` checks PostgreSQL.
 
-Run migrations with `task migrate:up` and generate database code with `task sqlc`. Generate frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed types match the contract.
+Run migrations with `task migrate:up` and generate database code with `task sqlc`. Expired sessions are cleaned every hour by default; set `SESSION_CLEANUP_INTERVAL` to another Go duration such as `30m` to change the interval. Generate frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed types match the contract.
 
 Run the real-PostgreSQL handler and store integration checks with `task backend:integration` after starting PostgreSQL. The task supplies the local default `TEST_DATABASE_URL`; set that variable to use another database. CI runs backend race tests and vet, plus frontend lint, typecheck, tests, build, and generated API type consistency checks on pushes to `main`/`master` and pull requests.
 
