@@ -25,6 +25,36 @@ func TestHealthHandler(t *testing.T) {
 	}
 }
 
+func TestOriginMiddlewareRejectsMissingOrMismatchedOrigin(t *testing.T) {
+	handler := originMiddleware("http://localhost:5173")(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}),
+	)
+	for _, test := range []struct {
+		name   string
+		origin string
+	}{
+		{name: "missing origin"},
+		{name: "mismatched origin", origin: "https://attacker.example"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+			if test.origin != "" {
+				req.Header.Set("Origin", test.origin)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, req)
+			if response.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusForbidden)
+			}
+			if response.Header().Get("Access-Control-Allow-Origin") != "" {
+				t.Fatal("unexpected CORS response header")
+			}
+		})
+	}
+}
+
 func TestReadyHandler(t *testing.T) {
 	t.Run("unreachable database", func(t *testing.T) {
 		r := httptest.NewRecorder()

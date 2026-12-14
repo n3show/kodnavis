@@ -1,22 +1,34 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kodnavis/kodnavis/internal/auth"
 	"github.com/kodnavis/kodnavis/internal/config"
 	apphttp "github.com/kodnavis/kodnavis/internal/http"
+	"github.com/kodnavis/kodnavis/internal/store"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "seed-admin" {
+		if err := seedAdmin(); err != nil {
+			slog.Error("seed admin failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-healthcheck" {
 		addr := os.Getenv("BACKEND_ADDR")
 		if addr == "" {
@@ -60,8 +72,13 @@ func main() {
 	}
 
 	server := &http.Server{
-		Addr:         cfg.Addr,
-		Handler:      apphttp.NewRouter(pool),
+		Addr: cfg.Addr,
+		Handler: apphttp.NewAuthRouter(
+			pool,
+			newAuthService(pool, logger, cfg.CSRFSecret),
+			cfg.AppOrigin,
+			cfg.CookieSecure,
+		),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,
@@ -85,4 +102,55 @@ func main() {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+func newAuthService(pool *pgxpool.Pool, logger *slog.Logger, secret string) *auth.Service {
+	service, err := auth.NewService(store.NewAuthRepository(pool), secret, logger)
+	if err != nil {
+		logger.Error("initialize auth service", "error", err)
+		os.Exit(1)
+	}
+	return service
+}
+
+func seedAdmin() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	email := os.Getenv("ADMIN_EMAIL")
+	if len(os.Args) > 2 && os.Args[2] == "--email" && len(os.Args) > 3 {
+		email = os.Args[3]
+	}
+	if strings.TrimSpace(email) == "" {
+		return fmt.Errorf("provide ADMIN_EMAIL or --email")
+	}
+	password := os.Getenv("ADMIN_PASSWORD")
+	if password == "" {
+		fmt.Fprint(os.Stderr, "Admin password: ")
+		password, err = bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && len(password) == 0 {
+			return fmt.Errorf("read admin password: %w", err)
+		}
+		password = strings.TrimSuffix(strings.TrimSuffix(password, "\n"), "\r")
+	}
+	if len(password) < 12 || len(password) > 128 {
+		return fmt.Errorf("admin password must be 12 to 128 bytes")
+	}
+	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("create database pool: %w", err)
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := pool.Ping(ctx); err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	service := newAuthService(pool, logger, cfg.CSRFSecret)
+	if _, err := service.SeedAdmin(ctx, email, password); err != nil {
+		return fmt.Errorf("create initial admin: %w", err)
+	}
+	return nil
 }
