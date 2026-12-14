@@ -63,7 +63,7 @@ If a task does not exist yet, create it in `Taskfile.yml` rather than documentin
 - Persistent data in named volumes. No credentials baked into images.
 
 ## Workflow (applies to every task)
-1. Work on a branch named `feat/<short-name>` (or `fix/`, `chore/`). Never commit directly to `main`.
+1. Create the branch yourself. Start from an up-to-date `main` with a clean working tree (`git checkout main`, `git pull`, `git status`), then `git checkout -b feat/<short-name>` (or `fix/`, `chore/`). If the tree is not clean or the pull fails, stop and ask. Never commit directly to `main`. Pushing and opening the pull request are done by the human unless told otherwise.
 2. Before writing code, post a short plan and wait for approval. Skip the wait only for trivial changes.
 3. If a milestone or task is large, split it into parts that each produce a reviewable diff (roughly under 500 changed lines, excluding generated code). Stop after each part and report.
 4. After finishing, run the checks and report: what changed, what was run with results, decisions not covered by SPEC.md, and open questions.
