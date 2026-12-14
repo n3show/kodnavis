@@ -88,14 +88,16 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	startSessionCleanup(
+	cleanupDone := startSessionCleanup(
 		ctx,
 		cfg.SessionCleanupInterval,
 		store.NewAuthRepository(pool),
 		logger,
 	)
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -107,9 +109,15 @@ func main() {
 	logger.Info("server starting", "addr", cfg.Addr)
 
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		stop()
+		<-shutdownDone
+		<-cleanupDone
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
 	}
+	<-shutdownDone
+	stop()
+	<-cleanupDone
 }
 
 func newAuthService(pool *pgxpool.Pool, logger *slog.Logger, secret string) *auth.Service {

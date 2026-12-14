@@ -31,6 +31,7 @@ type RateLimitDecision struct {
 type rateLimitBucket struct {
 	key        string
 	count      int
+	window     time.Duration
 	windowFrom time.Time
 	lastUsed   time.Time
 }
@@ -60,7 +61,12 @@ func (l *RateLimiter) AllowSignup(ip string) RateLimitDecision {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	allowed, retryAfter := l.takeLocked("signup/ip/"+ip, signupLimit, signupWindow, now)
+	allowed, retryAfter := l.takeLocked(
+		"signup/ip/"+ip,
+		signupLimit,
+		signupWindow,
+		now,
+	)
 	return RateLimitDecision{Allowed: allowed, RetryAfter: retryAfter}
 }
 
@@ -72,7 +78,7 @@ func (l *RateLimiter) AllowLogin(ip, email string) RateLimitDecision {
 	ipAllowed, ipRetry := l.takeLocked("login/ip/"+ip, loginIPLimit, loginIPWindow, now)
 	pairKey := "login/pair/" + ip + "\x00" + auth.NormalizeEmail(email)
 	pairAllowed, pairRetry := l.takeLocked(pairKey, loginPairLimit, loginPairWindow, now)
-	emailCount := l.incrementLocked(
+	emailCount, emailTracked := l.incrementLocked(
 		"login/email/"+auth.NormalizeEmail(email),
 		loginEmailThreshold+int(loginEmailDelayMax/loginEmailDelayStep),
 		loginEmailWindow,
@@ -90,6 +96,9 @@ func (l *RateLimiter) AllowLogin(ip, email string) RateLimitDecision {
 			decision.Delay = loginEmailDelayMax
 		}
 	}
+	if !emailTracked && decision.Delay < loginEmailDelayStep {
+		decision.Delay = loginEmailDelayStep
+	}
 	return decision
 }
 
@@ -99,7 +108,10 @@ func (l *RateLimiter) takeLocked(
 	window time.Duration,
 	now time.Time,
 ) (bool, time.Duration) {
-	bucket := l.getLocked(key, now)
+	bucket, capacityRetry := l.getLocked(key, window, now)
+	if bucket == nil {
+		return false, capacityRetry
+	}
 	resetRateBucket(bucket, window, now)
 	if bucket.count < limit {
 		bucket.count++
@@ -116,33 +128,62 @@ func (l *RateLimiter) incrementLocked(
 	maxCount int,
 	window time.Duration,
 	now time.Time,
-) int {
-	bucket := l.getLocked(key, now)
+) (int, bool) {
+	bucket, _ := l.getLocked(key, window, now)
+	if bucket == nil {
+		return 0, false
+	}
 	resetRateBucket(bucket, window, now)
 	if bucket.count < maxCount {
 		bucket.count++
 	}
-	return bucket.count
+	return bucket.count, true
 }
 
-func (l *RateLimiter) getLocked(key string, now time.Time) *rateLimitBucket {
+func (l *RateLimiter) getLocked(
+	key string,
+	window time.Duration,
+	now time.Time,
+) (*rateLimitBucket, time.Duration) {
 	if element, ok := l.entries[key]; ok {
 		bucket := element.Value.(*rateLimitBucket)
 		bucket.lastUsed = now
 		l.lru.MoveToFront(element)
-		return bucket
+		return bucket, 0
 	}
 	if len(l.entries) >= l.capacity {
-		oldest := l.lru.Back()
-		if oldest != nil {
-			bucket := oldest.Value.(*rateLimitBucket)
-			delete(l.entries, bucket.key)
-			l.lru.Remove(oldest)
+		var retryAfter time.Duration
+		for element := l.lru.Back(); element != nil; {
+			previous := element.Prev()
+			bucket := element.Value.(*rateLimitBucket)
+			if bucketExpired(bucket, now) {
+				delete(l.entries, bucket.key)
+				l.lru.Remove(element)
+				element = nil
+				break
+			}
+			remaining := bucket.windowFrom.Add(bucket.window).Sub(now)
+			if retryAfter == 0 || remaining < retryAfter {
+				retryAfter = remaining
+			}
+			element = previous
+		}
+		if len(l.entries) >= l.capacity {
+			return nil, retryAfter
 		}
 	}
-	bucket := &rateLimitBucket{key: key, windowFrom: now, lastUsed: now}
+	bucket := &rateLimitBucket{
+		key:        key,
+		window:     window,
+		windowFrom: now,
+		lastUsed:   now,
+	}
 	l.entries[key] = l.lru.PushFront(bucket)
-	return bucket
+	return bucket, 0
+}
+
+func bucketExpired(bucket *rateLimitBucket, now time.Time) bool {
+	return now.Before(bucket.windowFrom) || now.Sub(bucket.windowFrom) >= bucket.window
 }
 
 func resetRateBucket(bucket *rateLimitBucket, window time.Duration, now time.Time) {

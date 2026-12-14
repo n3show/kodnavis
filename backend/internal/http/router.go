@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -368,9 +369,15 @@ func clearSessionCookie(w http.ResponseWriter, secure bool) {
 func clientIP(r *http.Request) string {
 	address := r.RemoteAddr
 	if host, _, err := net.SplitHostPort(address); err == nil {
-		return host
+		address = host
+	} else {
+		address = strings.Trim(address, "[]")
 	}
-	return strings.Trim(address, "[]")
+	parsed, err := netip.ParseAddr(address)
+	if err != nil {
+		return address
+	}
+	return parsed.Unmap().String()
 }
 
 func writeAPIError(w http.ResponseWriter, status int, code, message string) {

@@ -15,8 +15,10 @@ func startSessionCleanup(
 	interval time.Duration,
 	cleaner expiredSessionCleaner,
 	logger *slog.Logger,
-) {
+) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -37,4 +39,5 @@ func startSessionCleanup(
 			}
 		}
 	}()
+	return done
 }

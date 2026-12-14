@@ -34,7 +34,7 @@ func TestRateLimiterAppliesHardAndSoftLoginLimits(t *testing.T) {
 	}
 }
 
-func TestRateLimiterResetsWindowsAndEvictsLeastRecentlyUsed(t *testing.T) {
+func TestRateLimiterPreservesActiveBucketsAndEvictsExpiredBuckets(t *testing.T) {
 	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	limiter := NewRateLimiter(func() time.Time { return now })
 	limiter.capacity = 2
@@ -46,19 +46,29 @@ func TestRateLimiterResetsWindowsAndEvictsLeastRecentlyUsed(t *testing.T) {
 	if decision := limiter.AllowSignup("192.0.2.1"); decision.Allowed {
 		t.Fatal("signup limit did not block the next attempt")
 	}
+	now = now.Add(signupWindow / 2)
 	if decision := limiter.AllowSignup("192.0.2.2"); !decision.Allowed {
 		t.Fatalf("second IP unexpectedly limited: %+v", decision)
 	}
-	if decision := limiter.AllowSignup("192.0.2.3"); !decision.Allowed {
-		t.Fatalf("new key rejected when bucket map was full: %+v", decision)
+	if decision := limiter.AllowSignup("192.0.2.3"); decision.Allowed ||
+		decision.RetryAfter != signupWindow/2 {
+		t.Fatalf("full active bucket map decision = %+v", decision)
 	}
-	if decision := limiter.AllowSignup("192.0.2.1"); !decision.Allowed {
-		t.Fatalf("evicted old bucket was not re-admitted: %+v", decision)
+	if decision := limiter.AllowSignup("192.0.2.1"); decision.Allowed {
+		t.Fatal("active bucket was evicted and reset under key churn")
 	}
 
-	now = now.Add(signupWindow)
+	now = now.Add(signupWindow / 2)
 	if decision := limiter.AllowSignup("192.0.2.3"); !decision.Allowed {
-		t.Fatalf("bucket did not reset after its window: %+v", decision)
+		t.Fatalf("new key was not admitted after an expired bucket was evicted: %+v", decision)
+	}
+	for attempt := 1; attempt < signupLimit; attempt++ {
+		if decision := limiter.AllowSignup("192.0.2.2"); !decision.Allowed {
+			t.Fatalf("active second bucket reset at attempt %d: %+v", attempt, decision)
+		}
+	}
+	if decision := limiter.AllowSignup("192.0.2.2"); decision.Allowed {
+		t.Fatal("active second bucket was evicted when an expired bucket could be reused")
 	}
 }
 
@@ -68,5 +78,13 @@ func TestClientIPIgnoresForwardedHeaders(t *testing.T) {
 	request.Header.Set("X-Forwarded-For", "198.51.100.55")
 	if got := clientIP(request); got != "203.0.113.12" {
 		t.Fatalf("clientIP() = %q, want socket peer IP", got)
+	}
+}
+
+func TestClientIPNormalizesIPv4MappedIPv6(t *testing.T) {
+	request := httptest.NewRequest("POST", "/api/auth/login", nil)
+	request.RemoteAddr = "[::ffff:203.0.113.12]:49210"
+	if got := clientIP(request); got != "203.0.113.12" {
+		t.Fatalf("clientIP() = %q, want normalized IPv4 address", got)
 	}
 }
