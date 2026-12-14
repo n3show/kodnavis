@@ -20,3 +20,9 @@ After applying migrations, set `ADMIN_EMAIL` and optionally `ADMIN_PASSWORD`, th
 the terminal without echo. For non-interactive use, redirect stdin from a protected file instead
 of putting the password in the command line. Set `CSRF_SECRET` to a random secret of at least 32
 bytes and set `COOKIE_SECURE=true` outside local HTTP development.
+
+Open `http://localhost:5173/signup` to create a student account, then use
+`http://localhost:5173/login` to sign in. To sign in as an administrator locally, set `ADMIN_EMAIL`
+and `ADMIN_PASSWORD` (or use the no-echo password prompt), run `task auth:seed-admin`, then log in
+with those credentials. The `/admin` route is available only to the seeded administrator; a
+student account receives an access denied message.
