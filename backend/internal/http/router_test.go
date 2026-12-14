@@ -181,9 +181,31 @@ func TestMeReturnsServerErrorForSessionStoreFailure(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
 	request.AddCookie(&http.Cookie{Name: sessionCookie, Value: "token"})
 	response := httptest.NewRecorder()
-	handleMe(response, request, service)
+	handleMe(response, request, service, false)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusInternalServerError)
+	}
+}
+
+func TestMeClearsUnauthorizedSecureSessionCookie(t *testing.T) {
+	service, err := auth.NewService(
+		&loginValidationRepository{findSessionErr: store.ErrSessionNotFound},
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookie, Value: "expired-token"})
+	response := httptest.NewRecorder()
+	handleMe(response, request, service, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+	cookies := response.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].Secure || cookies[0].MaxAge >= 0 {
+		t.Fatalf("unauthorized response cookie = %+v, want secure expired cookie", cookies)
 	}
 }
 

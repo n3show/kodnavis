@@ -63,7 +63,7 @@ func newRouter(
 			handleLogout(w, r, service, cookieSecure)
 		})
 		router.Get("/api/auth/me", func(w http.ResponseWriter, r *http.Request) {
-			handleMe(w, r, service)
+			handleMe(w, r, service, cookieSecure)
 		})
 	}
 	return router
@@ -163,7 +163,7 @@ func handleLogin(
 	})
 }
 
-func handleMe(w http.ResponseWriter, r *http.Request, service *auth.Service) {
+func handleMe(w http.ResponseWriter, r *http.Request, service *auth.Service, cookieSecure bool) {
 	token, ok := readSessionCookie(r)
 	if !ok {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
@@ -171,10 +171,10 @@ func handleMe(w http.ResponseWriter, r *http.Request, service *auth.Service) {
 	}
 	user, sessionID, err := service.Current(r.Context(), token)
 	if err != nil {
-		writeCurrentSessionError(w, err)
 		if errors.Is(err, auth.ErrUnauthorized) {
-			clearSessionCookie(w, false)
+			clearSessionCookie(w, cookieSecure)
 		}
+		writeCurrentSessionError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -197,10 +197,10 @@ func handleLogout(
 	}
 	_, sessionID, err := service.Current(r.Context(), token)
 	if err != nil {
-		writeCurrentSessionError(w, err)
 		if errors.Is(err, auth.ErrUnauthorized) {
 			clearSessionCookie(w, cookieSecure)
 		}
+		writeCurrentSessionError(w, err)
 		return
 	}
 	if !service.VerifyCSRF(sessionID, r.Header.Get("X-CSRF-Token")) {
