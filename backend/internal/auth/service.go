@@ -32,6 +32,7 @@ var (
 	ErrHashCapacity       = errors.New("password hashing capacity reached")
 	ErrInvalidCredentials = errors.New("invalid email or password")
 	ErrUnauthorized       = errors.New("unauthorized")
+	ErrForbidden          = errors.New("forbidden")
 	ErrEmailAlreadyExists = errors.New("email already exists")
 )
 
@@ -266,6 +267,13 @@ func (s *Service) Current(ctx context.Context, token string) (User, string, erro
 		return User{}, "", fmt.Errorf("load current session: %w", err)
 	}
 	return User{ID: session.UserID, Email: session.Email, Role: session.Role}, session.ID, nil
+}
+
+func (s *Service) AuthorizeRole(user User, requiredRole string) error {
+	if user.Role != requiredRole {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {
