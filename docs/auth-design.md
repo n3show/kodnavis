@@ -22,9 +22,9 @@
 
 ## Rate limits and request limits
 
-- Signup: rate limit by client IP. An existing normalized email returns 409; this response is rate-limited.
-- Login: enforce limits per IP, per `(IP, normalized email)` pair, and a generous per-email shaping limit. The per-email limit adds bounded delay rather than hard-blocking, reducing the ability to lock out a victim by targeting their address. Use the socket peer address unless trusted proxies are explicitly configured.
-- Keep limiter state in memory for the single-instance milestone. Bound the map; when full, evict expired/least-recently-used entries before admitting new keys. Return `Retry-After` for hard limits.
+- Signup: rate limit to 10 attempts per client IP per hour. An existing normalized email returns 409; this response is rate-limited.
+- Login: enforce a limit of 30 attempts per IP per minute, 5 attempts per `(IP, normalized email)` pair per 15 minutes, and a generous per-email shaping limit. After 20 attempts per email in one minute, add 250 ms per attempt, capped at 2 seconds. This limit slows rather than blocks, reducing the ability to lock out a victim by targeting their address. Use the socket peer address unless trusted proxies are explicitly configured.
+- Keep limiter state in memory for the single-instance milestone. Bound the map to 16,384 buckets; when full, evict the least-recently-used entry before admitting a new key. Return `Retry-After` for hard limits.
 - Limit JSON request bodies to 1 MiB and reject oversized requests.
 - Hash concurrency saturation waits briefly, then returns 429 or 503 with `Retry-After` as described above.
 

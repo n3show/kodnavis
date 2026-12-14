@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "lint": "eslint . && prettier --check . ../README.md ../AGENTS.md ../SPEC.md ../Taskfile.yml ../docker-compose.yml ../api/openapi.yaml ../.github/workflows/ci.yml",
+    "lint": "eslint . && prettier --check . ../README.md ../AGENTS.md ../SPEC.md ../docs/auth-design.md ../Taskfile.yml ../docker-compose.yml ../api/openapi.yaml ../.github/workflows/ci.yml",
     "typecheck": "tsc --noEmit --pretty",
     "test": "vitest run",
     "api:gen": "openapi-typescript ../api/openapi.yaml -o src/lib/api/schema.d.ts",

@@ -8,14 +8,16 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kodnavis/kodnavis/internal/store/dbgen"
 )
 
 var (
-	ErrUserNotFound    = errors.New("user not found")
-	ErrSessionNotFound = errors.New("session not found")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrSessionNotFound    = errors.New("session not found")
+	ErrEmailAlreadyExists = errors.New("email already exists")
 )
 
 type AuthRepository struct {
@@ -70,6 +72,11 @@ func (r *AuthRepository) CreateUser(
 		Role:         role,
 	})
 	if err != nil {
+		var pgError *pgconn.PgError
+		if errors.As(err, &pgError) && pgError.Code == "23505" &&
+			pgError.ConstraintName == "users_email_lower_uq" {
+			return User{}, ErrEmailAlreadyExists
+		}
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
 	return User{
@@ -175,6 +182,14 @@ func (r *AuthRepository) RevokeUserSessions(ctx context.Context, userID string) 
 		return fmt.Errorf("revoke user sessions: %w", err)
 	}
 	return nil
+}
+
+func (r *AuthRepository) DeleteExpiredSessions(ctx context.Context) (int64, error) {
+	deleted, err := r.queries.DeleteExpiredSessions(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("delete expired sessions: %w", err)
+	}
+	return deleted, nil
 }
 
 func pgUUID(value string) pgtype.UUID {

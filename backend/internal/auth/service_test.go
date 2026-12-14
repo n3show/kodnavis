@@ -17,6 +17,7 @@ import (
 type testRepository struct {
 	user           store.User
 	findErr        error
+	createErr      error
 	created        int
 	revoked        int
 	session        store.Session
@@ -36,6 +37,9 @@ func (r *testRepository) CreateUser(
 	_ context.Context,
 	email, hash, role string,
 ) (store.User, error) {
+	if r.createErr != nil {
+		return store.User{}, r.createErr
+	}
 	r.created++
 	r.user = store.User{ID: "user-id", Email: email, PasswordHash: hash, Role: role, Active: true}
 	return r.user, nil
@@ -145,6 +149,42 @@ func TestLoginUniformFailure(t *testing.T) {
 				t.Fatalf("login error = %v, want uniform credential error", err)
 			}
 		})
+	}
+}
+
+func TestSignupNormalizesEmailAndMapsDuplicate(t *testing.T) {
+	repo := &testRepository{}
+	service, err := NewService(
+		repo,
+		"01234567890123456789012345678901",
+		slog.New(slog.NewJSONHandler(io.Discard, nil)),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := service.Signup(
+		context.Background(),
+		" Student@Example.com ",
+		"correct horse battery staple",
+	)
+	if err != nil {
+		t.Fatalf("Signup() error = %v", err)
+	}
+	if repo.user.Email != "student@example.com" || repo.user.Role != "student" ||
+		created.Email != repo.user.Email {
+		t.Fatalf("created account = %+v", repo.user)
+	}
+	if valid, _ := verifyPassword(repo.user.PasswordHash, "correct horse battery staple"); !valid {
+		t.Fatal("created password hash did not verify")
+	}
+
+	repo.createErr = store.ErrEmailAlreadyExists
+	if _, err := service.Signup(
+		context.Background(),
+		"student@example.com",
+		"correct horse battery staple",
+	); !errors.Is(err, ErrEmailAlreadyExists) {
+		t.Fatalf("duplicate Signup() error = %v, want ErrEmailAlreadyExists", err)
 	}
 }
 

@@ -113,8 +113,11 @@ Conventions: UUID primary keys, `timestamptz` everywhere, foreign keys with expl
 
 ## 8. Milestones (build in order, one at a time)
 
+Rule: every milestone ships the UI needed to use its features, built in the last slice after the backend is reviewed. A milestone is done only when a person can use its features in the browser, not just through the API.
+
 0. **Foundation:** repo layout, `docker-compose` (postgres, backend, frontend), Taskfile, goose + sqlc wired, config, logging, health/ready endpoints, OpenAPI skeleton with generated frontend types, Vite + Tailwind + shadcn/ui, CI (lint, test, build), `.gitattributes`, `.env.example`, README with setup steps for Windows.
-1. **Auth and roles:** signup/login/logout, sessions, CSRF, RBAC middleware, rate limiting, seed first admin via env/CLI command.
+
+1. **Auth and roles:** signup/login/logout, sessions, CSRF, RBAC middleware, rate limiting, seed first admin via env/CLI command, and a minimal auth UI (signup, login, logout, current user shown in the header, protected `/admin` route that rejects non-admins). Built in slices: backend first, UI in the last slice.
 2. **Content model + admin CRUD:** courses, sections, lessons (Markdown), publish status, reorder, audit log.
 3. **Public catalog and lesson pages:** list, search, course page, lesson rendering.
 4. **Quizzes:** admin editing, student taking, server-side grading, attempts.
