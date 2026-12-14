@@ -1,4 +1,14 @@
 services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      VITE_API_TARGET: http://backend:8080
+    ports: ["5173:5173"]
+    depends_on:
+      backend:
+        condition: service_healthy
   backend:
     build:
       context: ./backend
