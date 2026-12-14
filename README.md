@@ -5,13 +5,22 @@ Programming education platform. This repository is being built milestone by mile
 ## Local development (Windows)
 
 1. Install Docker Desktop with the WSL2 backend, Go 1.23.2, [go-task](https://taskfile.dev/), and Node.js 22.12.0 with npm 10.9.0.
-2. Copy `.env.example` to `.env` and update credentials for your machine.
+2. Copy `.env.example` to `.env` and update credentials for your machine. Task loads this file
+   automatically; its `DATABASE_URL` uses `localhost` for commands and services run on the host.
 3. Install locked frontend dependencies from PowerShell: `cd frontend; npm.cmd ci; cd ..`.
-4. Start all services with `docker compose up --build`, or start PostgreSQL with `docker compose up -d postgres`, then run `task backend:run` and `task frontend:dev` in separate terminals.
+4. Start all services with `docker compose up --build`, or start PostgreSQL with
+   `docker compose up -d postgres`, then run `task backend:run` and `task frontend:dev` in separate
+   terminals. Compose sets the backend container's `DATABASE_URL` to the `postgres` service
+   hostname; host-run tasks use `localhost` from `.env`.
 5. Open the frontend at `http://localhost:5173`. The Vite dev server proxies `/api` to the backend at `http://localhost:8080`.
 6. Check liveness at `http://localhost:8080/api/health`; readiness at `http://localhost:8080/api/ready` checks PostgreSQL.
 
-Run migrations with `task migrate:up` and generate database code with `task sqlc`. Expired sessions are cleaned every hour by default; set `SESSION_CLEANUP_INTERVAL` to another Go duration such as `30m` to change the interval. Generate frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed types match the contract.
+Apply migrations with `task migrate:up` before signup, login, or admin seeding; use
+`task migrate:down` to roll back. These host tasks also read `DATABASE_URL` from `.env`.
+Generate database code with `task sqlc`. Expired sessions are cleaned every hour by default; set
+`SESSION_CLEANUP_INTERVAL` to another Go duration such as `30m` to change the interval. Generate
+frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed
+types match the contract.
 
 Run the real-PostgreSQL handler and store integration checks with `task backend:integration` after starting PostgreSQL. The task supplies the local default `TEST_DATABASE_URL`; set that variable to use another database. CI runs backend race tests and vet, plus frontend lint, typecheck, tests, build, and generated API type consistency checks on pushes to `main`/`master` and pull requests.
 
