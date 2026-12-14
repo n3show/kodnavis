@@ -28,8 +28,8 @@ jobs:
       DATABASE_URL: postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable
       TEST_DATABASE_URL: postgres://kodnavis:local-dev-password@localhost:5432/kodnavis?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.23.2'
           cache-dependency-path: backend/go.sum
@@ -43,8 +43,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
