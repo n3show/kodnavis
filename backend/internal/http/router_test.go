@@ -3,12 +3,66 @@ package http
 import (
 	"context"
 	"encoding/json"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kodnavis/kodnavis/internal/auth"
+	"github.com/kodnavis/kodnavis/internal/store"
 )
+
+type loginValidationRepository struct {
+	findCalls      int
+	findSessionErr error
+}
+
+func (r *loginValidationRepository) FindUser(context.Context, string) (store.User, error) {
+	r.findCalls++
+	return store.User{}, store.ErrUserNotFound
+}
+
+func (*loginValidationRepository) CreateUser(
+	context.Context,
+	string,
+	string,
+	string,
+) (store.User, error) {
+	return store.User{}, errors.New("unexpected CreateUser call")
+}
+
+func (*loginValidationRepository) RotateSession(
+	context.Context,
+	string,
+	[]byte,
+	time.Time,
+	string,
+	string,
+	[]byte,
+	string,
+	bool,
+) (string, error) {
+	return "", errors.New("unexpected RotateSession call")
+}
+
+func (r *loginValidationRepository) FindSession(
+	context.Context,
+	[]byte,
+) (store.Session, error) {
+	if r.findSessionErr != nil {
+		return store.Session{}, r.findSessionErr
+	}
+	return store.Session{}, store.ErrSessionNotFound
+}
+
+func (*loginValidationRepository) RevokeSession(context.Context, []byte) error {
+	return nil
+}
 
 func TestHealthHandler(t *testing.T) {
 	r := httptest.NewRecorder()
@@ -52,6 +106,84 @@ func TestOriginMiddlewareRejectsMissingOrMismatchedOrigin(t *testing.T) {
 				t.Fatal("unexpected CORS response header")
 			}
 		})
+	}
+}
+
+func TestLoginRejectsInvalidInputBeforeHashing(t *testing.T) {
+	repository := &loginValidationRepository{}
+	service, err := auth.NewService(
+		repository,
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validBody := `{"email":"student@example.com","password":"correct horse"}`
+	for _, test := range []struct {
+		name   string
+		body   string
+		status int
+	}{
+		{
+			name:   "invalid email",
+			body:   `{"email":"bad","password":"correct horse"}`,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "short password",
+			body:   `{"email":"student@example.com","password":"short"}`,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "long password",
+			body:   fmt.Sprintf(`{"email":"student@example.com","password":%q}`, strings.Repeat("x", 129)),
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "trailing json value",
+			body:   validBody + `{}`,
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "oversized body",
+			body:   strings.Repeat(" ", maxAuthRequestBody+1),
+			status: http.StatusRequestEntityTooLarge,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(test.body))
+			req.Header.Set("Origin", "http://localhost:5173")
+			response := httptest.NewRecorder()
+			handleLogin(response, req, service, false)
+			if response.Code != test.status {
+				t.Fatalf("status = %d, want %d", response.Code, test.status)
+			}
+		})
+	}
+	if repository.findCalls != 0 {
+		t.Fatalf("invalid requests reached password verification %d times", repository.findCalls)
+	}
+}
+
+func TestMeReturnsServerErrorForSessionStoreFailure(t *testing.T) {
+	repository := &loginValidationRepository{
+		findSessionErr: errors.New("database unavailable"),
+	}
+	service, err := auth.NewService(
+		repository,
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookie, Value: "token"})
+	response := httptest.NewRecorder()
+	handleMe(response, request, service)
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusInternalServerError)
 	}
 }
 

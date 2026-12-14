@@ -3,7 +3,9 @@ package http
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kodnavis/kodnavis/internal/auth"
 	"github.com/kodnavis/kodnavis/internal/store"
+	"golang.org/x/crypto/argon2"
 )
 
 func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
@@ -37,7 +40,8 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	email := "auth-test-" + time.Now().Format("20060102150405.000000000") + "@example.com"
-	if _, err := service.SeedAdmin(ctx, email, "correct horse battery staple"); err != nil {
+	seededUser, err := service.SeedAdmin(ctx, email, "correct horse battery staple")
+	if err != nil {
 		t.Fatalf("seed test user: %v", err)
 	}
 	server := httptest.NewServer(NewAuthRouter(pool, service, origin, false))
@@ -70,6 +74,57 @@ func TestAuthLoginMeLogoutAgainstPostgres(t *testing.T) {
 	cookies := loginResponse.Cookies()
 	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
 		t.Fatalf("unexpected session cookies: %+v", cookies)
+	}
+	previousCookie := cookies[0]
+	salt := []byte("0123456789abcdef")
+	key := argon2.IDKey([]byte("correct horse battery staple"), salt, 1, 8*1024, 1, 32)
+	legacyHash := fmt.Sprintf(
+		"$argon2id$v=19$m=8192,t=1,p=1$%s$%s",
+		base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(key),
+	)
+	if err := store.NewAuthRepository(pool).UpdatePassword(
+		ctx,
+		seededUser.ID,
+		legacyHash,
+	); err != nil {
+		t.Fatalf("set legacy password hash: %v", err)
+	}
+	rotateRequest, _ := http.NewRequest(
+		http.MethodPost,
+		server.URL+"/api/auth/login",
+		bytes.NewReader(loginBody),
+	)
+	rotateRequest.Header.Set("Origin", origin)
+	rotateRequest.AddCookie(previousCookie)
+	rotateResponse, err := http.DefaultClient.Do(rotateRequest)
+	if err != nil {
+		t.Fatalf("session rotation request: %v", err)
+	}
+	defer rotateResponse.Body.Close()
+	if rotateResponse.StatusCode != http.StatusOK {
+		t.Fatalf("rotation status = %d, want %d", rotateResponse.StatusCode, http.StatusOK)
+	}
+	if err := json.NewDecoder(rotateResponse.Body).Decode(&loginResult); err != nil {
+		t.Fatalf("decode rotated login response: %v", err)
+	}
+	cookies = rotateResponse.Cookies()
+	if len(cookies) != 1 || cookies[0].Value == previousCookie.Value {
+		t.Fatalf("session token was not rotated: %+v", cookies)
+	}
+	oldSessionRequest, _ := http.NewRequest(http.MethodGet, server.URL+"/api/auth/me", nil)
+	oldSessionRequest.AddCookie(previousCookie)
+	oldSessionResponse, err := http.DefaultClient.Do(oldSessionRequest)
+	if err != nil {
+		t.Fatalf("old session request: %v", err)
+	}
+	oldSessionResponse.Body.Close()
+	if oldSessionResponse.StatusCode != http.StatusUnauthorized {
+		t.Fatalf(
+			"old session status = %d, want %d",
+			oldSessionResponse.StatusCode,
+			http.StatusUnauthorized,
+		)
 	}
 
 	meRequest, _ := http.NewRequest(http.MethodGet, server.URL+"/api/auth/me", nil)

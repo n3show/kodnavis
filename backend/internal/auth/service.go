@@ -28,19 +28,25 @@ const (
 	hashSlots                  = 4
 )
 
-var ErrHashCapacity = errors.New("password hashing capacity reached")
+var (
+	ErrHashCapacity       = errors.New("password hashing capacity reached")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrUnauthorized       = errors.New("unauthorized")
+)
 
 type Repository interface {
 	FindUser(ctx context.Context, email string) (store.User, error)
 	CreateUser(ctx context.Context, email, hash, role string) (store.User, error)
-	UpdatePassword(ctx context.Context, id, hash string) error
-	CreateSession(
+	RotateSession(
 		ctx context.Context,
 		userID string,
 		tokenHash []byte,
 		expiresAt time.Time,
 		ip string,
 		userAgent string,
+		replacingTokenHash []byte,
+		passwordHash string,
+		revokeAll bool,
 	) (string, error)
 	FindSession(ctx context.Context, tokenHash []byte) (store.Session, error)
 	RevokeSession(ctx context.Context, tokenHash []byte) error
@@ -160,6 +166,14 @@ func verifyPassword(encoded, password string) (bool, bool) {
 	return valid, needsUpgrade
 }
 
+func (s *Service) verifyLoginPassword(encoded, password string) (bool, bool) {
+	valid, needsUpgrade := verifyPassword(encoded, password)
+	if !valid {
+		verifyPassword(s.dummy, password)
+	}
+	return valid, needsUpgrade
+}
+
 func (s *Service) acquireHash(ctx context.Context) (func(), error) {
 	timer := time.NewTimer(250 * time.Millisecond)
 	defer timer.Stop()
@@ -176,6 +190,7 @@ func (s *Service) acquireHash(ctx context.Context) (func(), error) {
 func (s *Service) Login(
 	ctx context.Context,
 	email, password, ip, agent string,
+	replacingToken string,
 ) (LoginResult, error) {
 	release, err := s.acquireHash(ctx)
 	if err != nil {
@@ -190,20 +205,19 @@ func (s *Service) Login(
 	valid := false
 	needsUpgrade := false
 	if findErr == nil && user.Active {
-		valid, needsUpgrade = verifyPassword(user.PasswordHash, password)
+		valid, needsUpgrade = s.verifyLoginPassword(user.PasswordHash, password)
+	} else {
+		s.verifyLoginPassword("", password)
 	}
 	if !valid {
-		verifyPassword(s.dummy, password)
 		s.logger.WarnContext(ctx, "auth.login.failure", "reason", "invalid_credentials")
-		return LoginResult{}, errors.New("invalid email or password")
+		return LoginResult{}, ErrInvalidCredentials
 	}
+	upgradedHash := ""
 	if needsUpgrade {
-		hash, err := hashPassword(password)
+		upgradedHash, err = hashPassword(password)
 		if err != nil {
 			return LoginResult{}, fmt.Errorf("upgrade password hash: %w", err)
-		}
-		if err := s.repo.UpdatePassword(ctx, user.ID, hash); err != nil {
-			return LoginResult{}, err
 		}
 	}
 	tokenBytes := make([]byte, 32)
@@ -211,13 +225,20 @@ func (s *Service) Login(
 		return LoginResult{}, fmt.Errorf("generate session token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(tokenBytes)
-	sessionID, err := s.repo.CreateSession(
+	var replacingTokenHash []byte
+	if replacingToken != "" {
+		replacingTokenHash = tokenHash(replacingToken)
+	}
+	sessionID, err := s.repo.RotateSession(
 		ctx,
 		user.ID,
 		tokenHash(token),
 		time.Now().Add(sessionLifetime),
 		ip,
 		agent,
+		replacingTokenHash,
+		upgradedHash,
+		needsUpgrade,
 	)
 	if err != nil {
 		return LoginResult{}, err
@@ -237,8 +258,11 @@ func tokenHash(token string) []byte {
 
 func (s *Service) Current(ctx context.Context, token string) (User, string, error) {
 	session, err := s.repo.FindSession(ctx, tokenHash(token))
-	if err != nil || !session.Active {
-		return User{}, "", errors.New("unauthorized")
+	if errors.Is(err, store.ErrSessionNotFound) || (err == nil && !session.Active) {
+		return User{}, "", ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, "", fmt.Errorf("load current session: %w", err)
 	}
 	return User{ID: session.UserID, Email: session.Email, Role: session.Role}, session.ID, nil
 }

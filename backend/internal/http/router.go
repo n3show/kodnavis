@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -15,6 +17,8 @@ import (
 )
 
 const sessionCookie = "kodnavis_session"
+
+const maxAuthRequestBody = 1 << 20
 
 func NewRouter(pool *pgxpool.Pool) http.Handler {
 	return newRouter(pool, nil, "", false)
@@ -90,18 +94,54 @@ func handleLogin(
 	cookieSecure bool,
 ) {
 	var input loginRequest
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthRequestBody)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil || input.Email == "" || input.Password == "" {
-		writeAPIError(w, http.StatusBadRequest, "invalid_request", "email and password are required")
+	if err := decoder.Decode(&input); err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeAPIError(
+				w,
+				http.StatusRequestEntityTooLarge,
+				"request_too_large",
+				"request body is too large",
+			)
+			return
+		}
+		writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
 		return
 	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			writeAPIError(
+				w,
+				http.StatusRequestEntityTooLarge,
+				"request_too_large",
+				"request body is too large",
+			)
+		} else {
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "invalid login request")
+		}
+		return
+	}
+	if !validLoginEmail(input.Email) || len(input.Password) < 12 || len(input.Password) > 128 {
+		writeAPIError(
+			w,
+			http.StatusBadRequest,
+			"invalid_request",
+			"email or password has an invalid length or format",
+		)
+		return
+	}
+	previousToken, _ := readSessionCookie(r)
 	result, err := service.Login(
 		r.Context(),
 		input.Email,
 		input.Password,
 		clientIP(r),
 		r.UserAgent(),
+		previousToken,
 	)
 	if err != nil {
 		if errors.Is(err, auth.ErrHashCapacity) {
@@ -109,14 +149,12 @@ func handleLogin(
 			writeAPIError(w, http.StatusServiceUnavailable, "auth_busy", "authentication is busy")
 			return
 		}
-		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
-		return
-	}
-	if oldCookie, err := r.Cookie(sessionCookie); err == nil && oldCookie.Value != "" {
-		if err := service.Logout(r.Context(), oldCookie.Value); err != nil {
-			writeAPIError(w, http.StatusInternalServerError, "internal_error", "request failed")
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
 			return
 		}
+		writeAPIError(w, http.StatusInternalServerError, "internal_error", "request failed")
+		return
 	}
 	setSessionCookie(w, result.Token, cookieSecure)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -133,8 +171,10 @@ func handleMe(w http.ResponseWriter, r *http.Request, service *auth.Service) {
 	}
 	user, sessionID, err := service.Current(r.Context(), token)
 	if err != nil {
-		clearSessionCookie(w, false)
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+		writeCurrentSessionError(w, err)
+		if errors.Is(err, auth.ErrUnauthorized) {
+			clearSessionCookie(w, false)
+		}
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -157,8 +197,10 @@ func handleLogout(
 	}
 	_, sessionID, err := service.Current(r.Context(), token)
 	if err != nil {
-		clearSessionCookie(w, cookieSecure)
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+		writeCurrentSessionError(w, err)
+		if errors.Is(err, auth.ErrUnauthorized) {
+			clearSessionCookie(w, cookieSecure)
+		}
 		return
 	}
 	if !service.VerifyCSRF(sessionID, r.Header.Get("X-CSRF-Token")) {
@@ -171,6 +213,23 @@ func handleLogout(
 	}
 	clearSessionCookie(w, cookieSecure)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func validLoginEmail(email string) bool {
+	value := auth.NormalizeEmail(email)
+	if len(value) < 3 || len(value) > 254 {
+		return false
+	}
+	parsed, err := mail.ParseAddress(value)
+	return err == nil && parsed.Address == value
+}
+
+func writeCurrentSessionError(w http.ResponseWriter, err error) {
+	if errors.Is(err, auth.ErrUnauthorized) {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+		return
+	}
+	writeAPIError(w, http.StatusInternalServerError, "internal_error", "request failed")
 }
 
 func readSessionCookie(r *http.Request) (string, bool) {
