@@ -288,3 +288,94 @@ func TestSignupConcurrentDuplicateAgainstPostgres(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminAccessRBACAgainstPostgres(t *testing.T) {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("TEST_DATABASE_URL not set; requires real PostgreSQL and migrations")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("create database pool: %v", err)
+	}
+	defer pool.Close()
+	const origin = "http://localhost:5173"
+	service, err := auth.NewService(
+		store.NewAuthRepository(pool),
+		"01234567890123456789012345678901",
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := time.Now().Format("20060102150405.000000000")
+	studentEmail := "admin-rbac-student-" + suffix + "@example.com"
+	adminEmail := "admin-rbac-admin-" + suffix + "@example.com"
+	const password = "correct horse battery staple"
+	if _, err := service.Signup(ctx, studentEmail, password); err != nil {
+		t.Fatalf("create test student: %v", err)
+	}
+	if _, err := service.SeedAdmin(ctx, adminEmail, password); err != nil {
+		t.Fatalf("create test admin: %v", err)
+	}
+	server := httptest.NewServer(NewAuthRouter(pool, service, origin, false, NewRateLimiter(nil)))
+	defer server.Close()
+
+	checkAdminAccess := func(cookie *http.Cookie) int {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodGet, server.URL+"/api/admin/access", nil)
+		if err != nil {
+			t.Fatalf("create admin access request: %v", err)
+		}
+		if cookie != nil {
+			request.AddCookie(cookie)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("admin access request: %v", err)
+		}
+		response.Body.Close()
+		return response.StatusCode
+	}
+	if got := checkAdminAccess(nil); got != http.StatusUnauthorized {
+		t.Fatalf("anonymous admin access status = %d, want %d", got, http.StatusUnauthorized)
+	}
+
+	loginCookie := func(email string) *http.Cookie {
+		t.Helper()
+		body, err := json.Marshal(map[string]string{"email": email, "password": password})
+		if err != nil {
+			t.Fatalf("marshal login request: %v", err)
+		}
+		request, err := http.NewRequest(
+			http.MethodPost,
+			server.URL+"/api/auth/login",
+			bytes.NewReader(body),
+		)
+		if err != nil {
+			t.Fatalf("create login request: %v", err)
+		}
+		request.Header.Set("Origin", origin)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("login request: %v", err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("login status = %d, want %d", response.StatusCode, http.StatusOK)
+		}
+		cookies := response.Cookies()
+		if len(cookies) != 1 {
+			t.Fatalf("login cookies = %d, want one", len(cookies))
+		}
+		return cookies[0]
+	}
+	if got := checkAdminAccess(loginCookie(studentEmail)); got != http.StatusForbidden {
+		t.Fatalf("student admin access status = %d, want %d", got, http.StatusForbidden)
+	}
+	if got := checkAdminAccess(loginCookie(adminEmail)); got != http.StatusNoContent {
+		t.Fatalf("admin access status = %d, want %d", got, http.StatusNoContent)
+	}
+}
