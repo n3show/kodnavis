@@ -19,6 +19,7 @@ import (
 	"github.com/kodnavis/kodnavis/internal/config"
 	apphttp "github.com/kodnavis/kodnavis/internal/http"
 	"github.com/kodnavis/kodnavis/internal/store"
+	"golang.org/x/term"
 )
 
 func main() {
@@ -127,12 +128,10 @@ func seedAdmin() error {
 	}
 	password := os.Getenv("ADMIN_PASSWORD")
 	if password == "" {
-		fmt.Fprint(os.Stderr, "Admin password: ")
-		password, err = bufio.NewReader(os.Stdin).ReadString('\n')
-		if err != nil && len(password) == 0 {
+		password, err = readAdminPassword()
+		if err != nil {
 			return fmt.Errorf("read admin password: %w", err)
 		}
-		password = strings.TrimSuffix(strings.TrimSuffix(password, "\n"), "\r")
 	}
 	if len(password) < 12 || len(password) > 128 {
 		return fmt.Errorf("admin password must be 12 to 128 bytes")
@@ -153,4 +152,20 @@ func seedAdmin() error {
 		return fmt.Errorf("create initial admin: %w", err)
 	}
 	return nil
+}
+
+func readAdminPassword() (string, error) {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, "Admin password: ")
+		password, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		return string(password), err
+	}
+	fmt.Fprintln(os.Stderr, "Admin password (read from redirected stdin):")
+	password, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && len(password) == 0 {
+		return "", err
+	}
+	password = strings.TrimSuffix(strings.TrimSuffix(password, "\n"), "\r")
+	return password, nil
 }

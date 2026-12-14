@@ -17,5 +17,6 @@ Run the real-PostgreSQL handler and store integration checks with `task backend:
 
 After applying migrations, set `ADMIN_EMAIL` and optionally `ADMIN_PASSWORD`, then run
 `task auth:seed-admin` from PowerShell. If `ADMIN_PASSWORD` is unset, the command reads it from
-stdin. Set `CSRF_SECRET` to a random secret of at least 32 bytes and set `COOKIE_SECURE=true`
-outside local HTTP development.
+the terminal without echo. For non-interactive use, redirect stdin from a protected file instead
+of putting the password in the command line. Set `CSRF_SECRET` to a random secret of at least 32
+bytes and set `COOKIE_SECURE=true` outside local HTTP development.
