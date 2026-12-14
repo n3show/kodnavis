@@ -4,14 +4,15 @@ Programming education platform. This repository is being built milestone by mile
 
 ## Local development (Windows)
 
-1. Install Docker Desktop with the WSL2 backend, Go, and [go-task](https://taskfile.dev/).
+1. Install Docker Desktop with the WSL2 backend, Go 1.23.2, [go-task](https://taskfile.dev/), and Node.js 22.12.0 with npm 10.9.0.
 2. Copy `.env.example` to `.env` and update credentials for your machine.
-3. Start local infrastructure from PowerShell: `docker compose up -d postgres minio`.
-4. Start the API: `task backend:run`.
-5. Check liveness at `http://localhost:8080/api/health`; readiness at `http://localhost:8080/api/ready` checks PostgreSQL.
+3. Install locked frontend dependencies from PowerShell: `cd frontend; npm.cmd ci; cd ..`.
+4. Start all services with `docker compose up --build`, or start PostgreSQL and MinIO with `docker compose up -d postgres minio`, then run `task backend:run` and `task frontend:dev` in separate terminals.
+5. Open the frontend at `http://localhost:5173`. The Vite dev server proxies `/api` to the backend at `http://localhost:8080`.
+6. Check liveness at `http://localhost:8080/api/health`; readiness at `http://localhost:8080/api/ready` checks PostgreSQL.
 
 MinIO API is at `http://localhost:9000` and its console is at `http://localhost:9001`. Local development credentials are in `.env.example`.
 
-Run migrations with `task migrate:up` and generate database code with `task sqlc`. Part A provides the backend and local services; frontend and CI setup are added in Part B.
+Run migrations with `task migrate:up` and generate database code with `task sqlc`. Generate frontend API types from `api/openapi.yaml` with `task api:gen`; `task api:check` verifies committed types match the contract.
 
-Run the real-PostgreSQL handler and store integration checks with `task backend:integration` after starting PostgreSQL. The task supplies the local default `TEST_DATABASE_URL`; set that variable to use another database.
+Run the real-PostgreSQL handler and store integration checks with `task backend:integration` after starting PostgreSQL. The task supplies the local default `TEST_DATABASE_URL`; set that variable to use another database. CI runs backend race tests and vet, plus frontend lint, typecheck, tests, build, and generated API type consistency checks on pushes to `main`/`master` and pull requests.
