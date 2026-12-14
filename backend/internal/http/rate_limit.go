@@ -37,11 +37,12 @@ type rateLimitBucket struct {
 }
 
 type RateLimiter struct {
-	mu       sync.Mutex
-	entries  map[string]*list.Element
-	lru      *list.List
-	now      func() time.Time
-	capacity int
+	mu            sync.Mutex
+	entries       map[string]*list.Element
+	lru           *list.List
+	now           func() time.Time
+	capacity      int
+	overflowEmail rateLimitBucket
 }
 
 func NewRateLimiter(now func() time.Time) *RateLimiter {
@@ -96,10 +97,25 @@ func (l *RateLimiter) AllowLogin(ip, email string) RateLimitDecision {
 			decision.Delay = loginEmailDelayMax
 		}
 	}
-	if !emailTracked && decision.Delay < loginEmailDelayStep {
-		decision.Delay = loginEmailDelayStep
+	if !emailTracked {
+		fallbackCount := l.incrementOverflowEmailLocked(now)
+		decision.Delay = time.Duration(fallbackCount) * loginEmailDelayStep
 	}
 	return decision
+}
+
+func (l *RateLimiter) incrementOverflowEmailLocked(now time.Time) int {
+	bucket := &l.overflowEmail
+	if bucket.window == 0 {
+		bucket.window = loginEmailWindow
+		bucket.windowFrom = now
+	}
+	resetRateBucket(bucket, loginEmailWindow, now)
+	maxCount := int(loginEmailDelayMax / loginEmailDelayStep)
+	if bucket.count < maxCount {
+		bucket.count++
+	}
+	return bucket.count
 }
 
 func (l *RateLimiter) takeLocked(

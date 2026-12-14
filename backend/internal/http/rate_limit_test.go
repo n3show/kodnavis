@@ -72,6 +72,34 @@ func TestRateLimiterPreservesActiveBucketsAndEvictsExpiredBuckets(t *testing.T) 
 	}
 }
 
+func TestRateLimiterGrowsBoundedEmailDelayWhenMapIsFull(t *testing.T) {
+	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	limiter := NewRateLimiter(func() time.Time { return now })
+	limiter.capacity = 1
+	if decision := limiter.AllowSignup("192.0.2.1"); !decision.Allowed {
+		t.Fatalf("failed to seed full limiter map: %+v", decision)
+	}
+	maxSteps := int(loginEmailDelayMax / loginEmailDelayStep)
+	for attempt := 1; attempt <= maxSteps+2; attempt++ {
+		decision := limiter.AllowLogin(
+			"192.0.2.2",
+			"student"+strconv.Itoa(attempt)+"@example.com",
+		)
+		wantDelay := time.Duration(attempt) * loginEmailDelayStep
+		if wantDelay > loginEmailDelayMax {
+			wantDelay = loginEmailDelayMax
+		}
+		if decision.Delay != wantDelay {
+			t.Fatalf("attempt %d delay = %s, want %s", attempt, decision.Delay, wantDelay)
+		}
+	}
+	now = now.Add(loginEmailWindow)
+	decision := limiter.AllowLogin("192.0.2.2", "another@example.com")
+	if decision.Delay != loginEmailDelayStep {
+		t.Fatalf("overflow delay after window reset = %s, want %s", decision.Delay, loginEmailDelayStep)
+	}
+}
+
 func TestClientIPIgnoresForwardedHeaders(t *testing.T) {
 	request := httptest.NewRequest("POST", "/api/auth/login", nil)
 	request.RemoteAddr = "203.0.113.12:49210"
