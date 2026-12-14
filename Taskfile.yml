@@ -30,3 +30,32 @@ tasks:
   sqlc:
     dir: backend
     cmds: [go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.27.0 generate]
+  api:gen:
+    dir: frontend
+    cmds: [npm.cmd run api:gen]
+  frontend:dev:
+    dir: frontend
+    cmds: [npm.cmd run dev]
+  frontend:test:
+    dir: frontend
+    cmds: [npm.cmd test]
+  frontend:lint:
+    dir: frontend
+    cmds: [npm.cmd run lint]
+  frontend:typecheck:
+    dir: frontend
+    cmds: [npm.cmd run typecheck]
+  frontend:build:
+    dir: frontend
+    cmds: [npm.cmd run build]
+  api:check:
+    dir: frontend
+    cmds: [npm.cmd run api:check]
+  ci:
+    deps:
+      - backend:test
+      - frontend:lint
+      - frontend:typecheck
+      - frontend:test
+      - frontend:build
+      - api:check
