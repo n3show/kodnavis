@@ -20,7 +20,7 @@ Roles:
 | API contract | OpenAPI 3 spec at `api/openapi.yaml`; frontend types generated from it (`openapi-typescript`) |
 | Auth | Email + password (argon2id), server-side sessions stored in Postgres, HTTP-only `Secure` `SameSite=Lax` cookie, CSRF protection for state-changing requests |
 | Video | See section 5 |
-| Object storage | S3-compatible; **MinIO** in local dev |
+| Object storage | Not needed until Video phase 2. Will use the S3 API with presigned URLs; the provider is chosen at that point. **MinIO is not an option** (its community images were withdrawn and the edition is archived). |
 | Infra | Docker + Docker Compose for local dev and production images |
 | CI | GitHub Actions |
 | Dev OS | Windows (Docker Desktop with WSL2). Tooling must work from PowerShell. |
@@ -104,7 +104,7 @@ Conventions: UUID primary keys, `timestamptz` everywhere, foreign keys with expl
 - **Docker:** multi-stage builds, small final images, non-root user, healthchecks, pinned base image versions.
 
 ## 8. Milestones (build in order, one at a time)
-0. **Foundation:** repo layout, `docker-compose` (postgres, minio, backend, frontend), Taskfile, goose + sqlc wired, config, logging, health/ready endpoints, OpenAPI skeleton with generated frontend types, Vite + Tailwind + shadcn/ui, CI (lint, test, build), `.gitattributes`, `.env.example`, README with setup steps for Windows.
+0. **Foundation:** repo layout, `docker-compose` (postgres, backend, frontend), Taskfile, goose + sqlc wired, config, logging, health/ready endpoints, OpenAPI skeleton with generated frontend types, Vite + Tailwind + shadcn/ui, CI (lint, test, build), `.gitattributes`, `.env.example`, README with setup steps for Windows.
 1. **Auth and roles:** signup/login/logout, sessions, CSRF, RBAC middleware, rate limiting, seed first admin via env/CLI command.
 2. **Content model + admin CRUD:** courses, sections, lessons (Markdown), publish status, reorder, audit log.
 3. **Public catalog and lesson pages:** list, search, course page, lesson rendering.

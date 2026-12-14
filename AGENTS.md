@@ -3,7 +3,7 @@
 Instructions for any AI agent working in this repository. Read `SPEC.md` first; it is the source of truth.
 
 ## Environment
-- Developer machine is **Windows**. Docker Desktop (WSL2) is used for Postgres, MinIO, and containers.
+- Developer machine is **Windows**. Docker Desktop (WSL2) is used for Postgres and containers.
 - Commands must work in PowerShell. Do not assume bash, `make`, or Linux-only tools. Use `Taskfile.yml` (go-task) for shared commands.
 - Line endings are enforced by `.gitattributes` (LF in the repo).
 
@@ -12,7 +12,7 @@ Prefer the Taskfile targets; they wrap the raw commands.
 
 | Task | Command |
 |---|---|
-| Start infra (postgres, minio) | `docker compose up -d postgres minio` |
+| Start infra (postgres) | `docker compose up -d postgres` |
 | Start everything | `docker compose up --build` |
 | Run migrations up / down | `task migrate:up` / `task migrate:down` |
 | Generate sqlc code | `task sqlc` |
