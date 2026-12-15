@@ -94,5 +94,8 @@ export const api = {
     request<void>('/auth/logout', { method: 'POST' }).then(() => {
       csrfToken = null;
     }),
-  adminAccess: () => request<void>('/admin/access'),
+  adminAccess: async (): Promise<true> => {
+    await request<void>('/admin/access');
+    return true;
+  },
 };
