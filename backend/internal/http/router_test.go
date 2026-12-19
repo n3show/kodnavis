@@ -20,6 +20,7 @@ import (
 type loginValidationRepository struct {
 	findCalls      int
 	findSessionErr error
+	session        store.Session
 }
 
 func (r *loginValidationRepository) FindUser(context.Context, string) (store.User, error) {
@@ -56,6 +57,9 @@ func (r *loginValidationRepository) FindSession(
 ) (store.Session, error) {
 	if r.findSessionErr != nil {
 		return store.Session{}, r.findSessionErr
+	}
+	if r.session.ID != "" {
+		return r.session, nil
 	}
 	return store.Session{}, store.ErrSessionNotFound
 }
@@ -239,6 +243,49 @@ func TestMeClearsUnauthorizedSecureSessionCookie(t *testing.T) {
 	cookies := response.Result().Cookies()
 	if len(cookies) != 1 || !cookies[0].Secure || cookies[0].MaxAge >= 0 {
 		t.Fatalf("unauthorized response cookie = %+v, want secure expired cookie", cookies)
+	}
+}
+
+func TestAdminAccessRequiresAdminRole(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		cookie bool
+		role   string
+		status int
+	}{
+		{name: "anonymous", status: http.StatusUnauthorized},
+		{name: "student", cookie: true, role: "student", status: http.StatusForbidden},
+		{name: "admin", cookie: true, role: "admin", status: http.StatusNoContent},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repository := &loginValidationRepository{}
+			if test.cookie {
+				repository.session = store.Session{
+					ID:     "session-id",
+					UserID: "user-id",
+					Role:   test.role,
+					Active: true,
+				}
+			}
+			service, err := auth.NewService(
+				repository,
+				"01234567890123456789012345678901",
+				nil,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler := NewAuthRouter(nil, service, "http://localhost:5173", false, nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/admin/access", nil)
+			if test.cookie {
+				request.AddCookie(&http.Cookie{Name: sessionCookie, Value: "test-token"})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.status {
+				t.Fatalf("status = %d, want %d", response.Code, test.status)
+			}
+		})
 	}
 }
 

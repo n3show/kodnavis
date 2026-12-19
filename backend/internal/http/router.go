@@ -77,8 +77,43 @@ func newRouter(
 		router.Get("/api/auth/me", func(w http.ResponseWriter, r *http.Request) {
 			handleMe(w, r, service, cookieSecure)
 		})
+		router.With(requireRole(service, "admin", cookieSecure)).Get(
+			"/api/admin/access",
+			func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			},
+		)
 	}
 	return router
+}
+
+func requireRole(
+	service *auth.Service,
+	requiredRole string,
+	cookieSecure bool,
+) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, ok := readSessionCookie(r)
+			if !ok {
+				writeAPIError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+				return
+			}
+			user, _, err := service.Current(r.Context(), token)
+			if err != nil {
+				if errors.Is(err, auth.ErrUnauthorized) {
+					clearSessionCookie(w, cookieSecure)
+				}
+				writeCurrentSessionError(w, err)
+				return
+			}
+			if err := service.AuthorizeRole(user, requiredRole); err != nil {
+				writeAPIError(w, http.StatusForbidden, "forbidden", "role is not allowed")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func originMiddleware(expected string) func(http.Handler) http.Handler {
